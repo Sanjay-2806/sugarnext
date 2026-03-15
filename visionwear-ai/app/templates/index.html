@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="VisionWear AI — Real-time sugarcane blade inspection at 7000 RPM using strobe sync, computer vision, and machine learning."/>
+  <title>VisionWear AI — Blade Inspector</title>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+  <div class="container">
+
+    <!-- ═══ Header ═══ -->
+    <header class="header">
+      <div class="header-left">
+        <div class="logo">V</div>
+        <div class="title-group">
+          <h1>VisionWear AI</h1>
+          <p class="subtitle">Sugarcane Blade Inspector · 7000 RPM Strobe Sync</p>
+        </div>
+      </div>
+      <div class="live-badge">
+        <span class="live-dot"></span>
+        Live Monitoring
+      </div>
+    </header>
+
+    <!-- ═══ Main Grid ═══ -->
+    <div class="grid">
+
+      <!-- Left Column — Video Feed -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Blade Feed</h2>
+          <span class="badge" id="fps-badge">30 FPS</span>
+        </div>
+        <div class="card-body">
+          <div class="video-wrapper">
+            <img src="/video_feed" alt="Live strobe-synced blade feed" id="video-feed"/>
+            <div class="video-overlay">
+              <span class="fps" id="resolution">640 × 480</span>
+              <span class="fps">Strobe: 10µs</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column — Analysis -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Analysis</h2>
+          <span class="badge" id="update-badge">Updating…</span>
+        </div>
+        <div class="card-body">
+
+          <!-- Status Banner -->
+          <div class="status-banner green" id="status-banner">
+            <div class="status-icon" id="status-icon">✓</div>
+            <div>
+              <div id="condition-text">Healthy</div>
+            </div>
+          </div>
+
+          <!-- Metrics -->
+          <div class="metrics-grid">
+            <div class="metric-card rust">
+              <div class="value" id="rust">—</div>
+              <div class="label">Rust %</div>
+              <div class="bar" id="rust-bar" style="width: 0%"></div>
+            </div>
+            <div class="metric-card wear">
+              <div class="value" id="wear">—</div>
+              <div class="label">Wear %</div>
+              <div class="bar" id="wear-bar" style="width: 0%"></div>
+            </div>
+            <div class="metric-card cracks">
+              <div class="value" id="cracks">—</div>
+              <div class="label">Cracks</div>
+              <div class="bar" id="cracks-bar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Confidence -->
+          <div class="confidence-section">
+            <div class="confidence-label">
+              <span>ML Confidence</span>
+              <span id="confidence-val">—%</span>
+            </div>
+            <div class="confidence-track">
+              <div class="confidence-fill" id="confidence-bar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Action -->
+          <div class="info-box action-box">
+            <div class="info-label">⚡ Recommended Action</div>
+            <div id="action">Waiting for analysis…</div>
+          </div>
+
+          <!-- Material -->
+          <div class="info-box material-box">
+            <div class="info-label">🔧 Material Suggestion</div>
+            <div id="material">—</div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ System Info Row ═══ -->
+    <div class="system-row">
+      <div class="system-card">
+        <div class="sys-value">7000</div>
+        <div class="sys-label">RPM Target</div>
+      </div>
+      <div class="system-card">
+        <div class="sys-value">10 µs</div>
+        <div class="sys-label">Strobe Duration</div>
+      </div>
+      <div class="system-card">
+        <div class="sys-value" id="uptime">00:00:00</div>
+        <div class="sys-label">Session Uptime</div>
+      </div>
+    </div>
+
+    <!-- ═══ Footer ═══ -->
+    <footer class="footer">
+      VisionWear AI · Predictive Blade Maintenance · Strobe + OpenCV + ML
+    </footer>
+  </div>
+
+  <script>
+    // ── Status icons ──
+    const STATUS_ICONS = { green: '✓', orange: '⚠', red: '✕' };
+
+    // ── Uptime counter ──
+    const startTime = Date.now();
+    function updateUptime() {
+      const s = Math.floor((Date.now() - startTime) / 1000);
+      const h = String(Math.floor(s / 3600)).padStart(2, '0');
+      const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const sec = String(s % 60).padStart(2, '0');
+      document.getElementById('uptime').textContent = `${h}:${m}:${sec}`;
+    }
+    setInterval(updateUptime, 1000);
+
+    // ── Poll /status endpoint ──
+    let pollCount = 0;
+    async function poll() {
+      try {
+        const r = await fetch('/status');
+        const d = await r.json();
+        pollCount++;
+
+        // Status banner
+        const banner = document.getElementById('status-banner');
+        const colorClass = d.color || 'green';
+        banner.className = 'status-banner ' + colorClass;
+        document.getElementById('condition-text').textContent = d.condition || 'Waiting…';
+        document.getElementById('status-icon').textContent = STATUS_ICONS[colorClass] || '✓';
+
+        // Metrics
+        const rustVal = d.rust_pct ?? '—';
+        const wearVal = d.wear_pct ?? '—';
+        const cracksVal = d.crack_count ?? '—';
+
+        document.getElementById('rust').textContent = typeof rustVal === 'number' ? rustVal.toFixed(1) : rustVal;
+        document.getElementById('wear').textContent = typeof wearVal === 'number' ? wearVal.toFixed(1) : wearVal;
+        document.getElementById('cracks').textContent = cracksVal;
+
+        // Metric bars
+        if (typeof rustVal === 'number')
+          document.getElementById('rust-bar').style.width = Math.min(rustVal, 100) + '%';
+        if (typeof wearVal === 'number')
+          document.getElementById('wear-bar').style.width = Math.min(wearVal, 100) + '%';
+        if (typeof cracksVal === 'number')
+          document.getElementById('cracks-bar').style.width = Math.min(cracksVal * 3, 100) + '%';
+
+        // Confidence
+        const conf = d.confidence ?? 0;
+        document.getElementById('confidence-val').textContent = conf + '%';
+        document.getElementById('confidence-bar').style.width = conf + '%';
+
+        // Action & Material
+        document.getElementById('action').textContent = d.action || 'Waiting for analysis…';
+        document.getElementById('material').textContent = d.material || '—';
+
+        // Update badge
+        document.getElementById('update-badge').textContent = `#${pollCount}`;
+
+      } catch(e) {
+        document.getElementById('update-badge').textContent = 'Offline';
+      }
+    }
+
+    setInterval(poll, 1000);
+    poll();
+  </script>
+</body>
+</html>
